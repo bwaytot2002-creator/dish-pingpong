@@ -1,0 +1,9 @@
+
+{
+  "appId": "com.bwaytotmut.dishpong",
+  "appName": "Dish Pong",
+  "webDir": ".",
+  "server": {
+    "androidScheme": "https"
+  }
+}
