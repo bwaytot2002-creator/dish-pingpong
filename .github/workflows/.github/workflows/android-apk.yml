@@ -1,4 +1,3 @@
-
 name: Build Dish Pong APK
 
 on:
@@ -12,10 +11,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get game files
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -29,10 +28,15 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Prepare game files
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+
       - name: Create Android project
         run: npx cap add android
 
-      - name: Copy game into Android
+      - name: Sync Android project
         run: npx cap sync android
 
       - name: Build APK
