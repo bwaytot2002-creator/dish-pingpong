@@ -1,0 +1,17 @@
+
+{
+  "name": "dish-pong",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dish Pong by BWAY TOT MUT",
+  "scripts": {
+    "build": "echo Building Dish Pong"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/android": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  }
+}
