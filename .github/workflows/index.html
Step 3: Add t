@@ -1,1 +1,134 @@
-Add index HTML game
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dish Pong | BWAY TOT MUT</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101426;color:white;font-family:Arial;text-align:center;padding:15px}
+h1{color:#ffd34e;font-size:34px;margin-bottom:5px}
+.credit{color:#aeb9d5;font-weight:bold;margin-bottom:15px}
+#score{font-size:25px;margin:15px}
+canvas{width:100%;max-width:600px;background:#080d19;border:3px solid #53658c;border-radius:14px;touch-action:none}
+button{background:#ffca38;color:#161616;border:0;border-radius:12px;padding:14px 22px;font-size:17px;font-weight:bold;margin:9px}
+p{color:#bdc8e2}
+</style>
+</head>
+<body>
+<h1>🏓 DISH PONG</h1>
+<div class="credit">Created by BWAY TOT MUT</div>
+<div id="score">YOU: 0 | AI: 0</div>
+<canvas id="game" width="600" height="800"></canvas>
+<br>
+<button id="start">START GAME</button>
+<button id="sound">SOUND: ON</button>
+<p>Move your finger up and down to control your paddle.</p>
+<p>First to 10 points wins!</p>
+<script>
+const c=document.getElementById("game");
+const ctx=c.getContext("2d");
+const score=document.getElementById("score");
+let player=350,ai=350,x=300,y=400,vx=4,vy=3;
+let ps=0,as=0,running=false,soundOn=true,raf;
+const ph=115,pw=17;
+
+function beep(f=440){
+ if(!soundOn)return;
+ try{
+  let a=new(window.AudioContext||window.webkitAudioContext)();
+  let o=a.createOscillator(),g=a.createGain();
+  o.frequency.value=f;g.gain.value=.04;
+  o.connect(g);g.connect(a.destination);o.start();
+  g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.1);
+  o.stop(a.currentTime+.1);
+ }catch(e){}
+}
+function reset(dir){
+ x=300;y=400;vx=dir*4.2;
+ vy=(Math.random()-.5)*5;
+}
+function draw(){
+ ctx.clearRect(0,0,600,800);
+ ctx.strokeStyle="#35415e";
+ ctx.setLineDash([12,14]);
+ ctx.beginPath();ctx.moveTo(300,0);
+ ctx.lineTo(300,800);ctx.stroke();
+ ctx.setLineDash([]);
+ ctx.fillStyle="#53d6ff";
+ ctx.fillRect(25,player,pw,ph);
+ ctx.fillStyle="#ffca38";
+ ctx.fillRect(558,ai,pw,ph);
+ ctx.fillStyle="white";
+ ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle="#aab8d7";
+ ctx.font="18px Arial";
+ ctx.fillText("YOU",25,30);
+ ctx.fillText("SMART AI",510,30);
+}
+function update(){
+ if(!running)return;
+ x+=vx;y+=vy;
+ if(y<13||y>787){vy=-vy;beep(300)}
+ let target=y;
+ if(vx>0){
+  let t=(558-x)/vx;
+  target=y+vy*t;
+  while(target<0||target>800){
+   if(target<0)target=-target;
+   if(target>800)target=1600-target;
+  }
+ }
+ let aim=target-ph/2;
+ let speed=Math.min(8.2,4.8+as*.22);
+ ai+=Math.max(-speed,Math.min(speed,aim-ai));
+ ai=Math.max(0,Math.min(800-ph,ai));
+ if(vx<0&&x<48&&x>30&&y>player-5&&y<player+ph+5){
+  vx=Math.abs(vx)+.25;
+  vy+=(y-(player+ph/2))/35;
+  beep(550);
+ }
+ if(vx>0&&x>540&&x<560&&y>ai-5&&y<ai+ph+5){
+  vx=-(Math.abs(vx)+.2);
+  vy+=(y-(ai+ph/2))/38;
+  beep(650);
+ }
+ if(x<0){as++;reset(1);beep(180)}
+ if(x>600){ps++;reset(-1);beep(800)}
+ score.textContent=`YOU: ${ps} | AI: ${as}`;
+ if(ps>=10||as>=10){
+  running=false;
+  alert(ps>=10?"YOU WIN!":"AI WINS! TRY AGAIN!");
+  document.getElementById("start").textContent="PLAY AGAIN";
+ }
+ draw();
+ if(running)raf=requestAnimationFrame(update);
+}
+function move(e){
+ const r=c.getBoundingClientRect();
+ player=Math.max(0,Math.min(800-ph,
+ (e.clientY-r.top)*800/r.height-ph/2));
+}
+c.addEventListener("pointerdown",move);
+c.addEventListener("pointermove",e=>{
+ if(e.buttons||e.pointerType==="touch")move(e);
+});
+document.getElementById("start").onclick=()=>{
+ cancelAnimationFrame(raf);
+ ps=0;as=0;player=350;ai=350;
+ reset(Math.random()<.5?1:-1);
+ score.textContent="YOU: 0 | AI: 0";
+ running=true;
+ draw();update();
+ document.getElementById("start").textContent="RESTART";
+};
+document.getElementById("sound").onclick=()=>{
+ soundOn=!soundOn;
+ document.getElementById("sound").textContent=
+ "SOUND: "+(soundOn?"ON":"OFF");
+};
+draw();
+</script>
+</body>
+</html>
