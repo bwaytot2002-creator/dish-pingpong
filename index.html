@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dish Pong — Learning in Real Time</title>
+<style>
+:root{color-scheme:dark;--bg:#080d16;--panel:#101a29;--cyan:#6ce8dc;--pink:#ff7b9d;--muted:#91a4b9}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#172b3c 0,#080d16 58%);color:#eff8ff;font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:20px}
+main{width:min(960px,100%)}
+header{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:14px;flex-wrap:wrap}
+h1{font-size:clamp(24px,4vw,38px);letter-spacing:-1.4px;margin:0}
+h1 span{color:var(--cyan)}
+.sub{color:var(--muted);margin:4px 0 0}
+.stats{display:flex;gap:9px;flex-wrap:wrap}
+.stat{background:#101a29;border:1px solid #23364b;border-radius:12px;padding:8px 12px;min-width:84px}
+.stat small{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px}
+.stat b{font-size:19px;font-variant-numeric:tabular-nums}
+.arena{position:relative;background:#09121e;border:1px solid #294158;border-radius:18px;overflow:hidden;box-shadow:0 24px 80px #0008}
+canvas{display:block;width:100%;height:auto;touch-action:none}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#06101ac9;backdrop-filter:blur(5px);padding:20px;text-align:center}
+.overlay.hidden{display:none}
+.dialog{max-width:430px}
+.dialog h2{font-size:30px;margin:0 0 8px}
+.dialog p{color:#b5c6d7;margin:0 0 18px}
+button{border:0;border-radius:999px;padding:11px 18px;font:600 14px system-ui;cursor:pointer;background:var(--cyan);color:#07131c}
+button.secondary{background:#1b2b3e;color:#eaf7ff;border:1px solid #35516b}
+button:focus-visible{outline:3px solid white;outline-offset:3px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:13px 0}
+.hint{color:var(--muted);font-size:13px;margin-left:auto}
+.learning{background:#101a29;border:1px solid #23364b;border-radius:14px;padding:13px 15px;margin-top:12px}
+.learnrow{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.learnrow strong{color:var(--cyan)}
+.track{height:7px;border-radius:10px;background:#26374a;overflow:hidden;margin-top:10px}
+.fill{height:100%;width:8%;background:linear-gradient(90deg,#5ccfc7,#a3f4c8);transition:width .35s}
+footer{color:#71869b;font-size:12px;margin-top:10px;text-align:center}
+@media(max-width:560px){body{padding:12px}.hint{width:100%;margin-left:0}.stat{min-width:70px;padding:7px 9px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><h1>DISH <span>PONG</span></h1><p class="sub">Created by <strong style="color:#eaf7ff">BWAY TOT MUT</strong> · A learning brain in the dish</p></div>
+ <div class="stats">
+  <div class="stat"><small>You</small><b id="you">0</b></div>
+  <div class="stat"><small>Dish AI</small><b id="ai">0</b></div>
+  <div class="stat"><small>Rallies</small><b id="rallies">0</b></div>
+ </div>
+</header>
+<section class="arena" aria-label="Pong game area">
+ <canvas id="game" width="900" height="520" aria-label="Pong game. Move your paddle with your mouse, finger, or arrow keys."></canvas>
+ <div class="overlay" id="overlay">
+  <div class="dialog">
+   <h2 id="headline">Give it a few rallies.</h2>
+   <p id="message">You play on the left. The dish-brain plays on the right and adapts after every point. Paddle hits make a calm tone; misses make a noisy buzz.</p>
+   <button id="start">Start learning</button>
+  </div>
+ </div>
+</section>
+<div class="controls">
+ <button id="pause" class="secondary">Pause</button>
+ <button id="reset" class="secondary">Reset brain</button>
+ <button id="sound" class="secondary" aria-pressed="true">Sound: on</button>
+ <span class="hint">Move: mouse / touch / ↑ ↓ keys · First to 7 wins</span>
+</div>
+<section class="learning">
+ <div class="learnrow"><span><strong>Dish brain</strong> · adaptive prediction</span><span id="level">Learning stage 1</span></div>
+ <div class="track"><div class="fill" id="progress"></div></div>
+ <div class="learnrow" style="margin-top:8px;color:#91a4b9;font-size:12px"><span id="lesson">Starting with cautious guesses…</span><span id="accuracy">Hit rate: —</span></div>
+</section>
+<footer>Learning is simulated with an adaptive prediction strategy — no external services or data are used.</footer>
+</main>
+<script>
+(() => {
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+const W=900,H=520, paddleH=112,paddleW=13, ballR=9;
+let running=false,started=false,raf=0,last=0,soundOn=true,audio=null;
+let you=0,ai=0,rallies=0,playerY=H/2,aiY=H/2;
+let ball={x:W/2,y:H/2,vx:5.4,vy:2.5};
+let brain={skill:.18,anticipation:.10,calibration:0,hits:0,misses:0,errors:[]};
+let keys={};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function tone(freq,duration,type='sine',volume=.045){
+ if(!soundOn)return;
+ try{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==='suspended')audio.resume();
+  const o=audio.createOscillator(),g=audio.createGain();
+  o.type=type;o.frequency.setValueAtTime(freq,audio.currentTime);
+  g.gain.setValueAtTime(volume,audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);
+  o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+duration);
+ }catch(e){}
+}
+function calmBeat(){tone(520,.16,'sine',.035);setTimeout(()=>tone(660,.18,'sine',.025),65)}
+function missNoise(){tone(105,.24,'sawtooth',.035);setTimeout(()=>tone(72,.18,'square',.022),65)}
+function updateStats(){
+ $('you').textContent=you;$('ai').textContent=ai;$('rallies').textContent=rallies;
+ const total=brain.hits+brain.misses,rate=total?Math.round(brain.hits/total*100):null;
+ $('accuracy').textContent='Hit rate: '+(rate===null?'—':rate+'%');
+ $('level').textContent='Learning stage '+(1+Math.floor(brain.skill*9));
+ $('progress').style.width=(brain.skill*100)+'%';
+ $('lesson').textContent=brain.skill<.35?'Making rough guesses and noticing misses…':brain.skill<.7?'Adjusting timing from each rally…':'Getting sharper at predicting the ball.';
+}
+function resetBall(direction){
+ ball={x:W/2,y:H/2,vx:direction*(5.2+Math.min(rallies*.035,2.3)),vy:(Math.random()-.5)*5.8};
+}
+function aiPaddleHeight(){ return paddleH + brain.skill*64; }
+function predictY(){
+ // Predict the ball's future intercept, reflecting it off the top and bottom walls.
+ if(ball.vx<=0)return H/2;
+ const targetX=W-48-paddleW-ballR;
+ const t=Math.max(0,(targetX-ball.x)/ball.vx);
+ const span=H-2*ballR;
+ let y=ball.y-ballR+ball.vy*t;
+ y=((y%(2*span))+2*span)%(2*span);
+ if(y>span)y=2*span-y;
+ return y+ballR;
+}
+function learn(missed,actualError){
+ rallies++;
+ if(missed){brain.misses++;brain.errors.push(Math.min(1,actualError/(H/2)));}
+ else{brain.hits++;brain.errors.push(Math.min(1,actualError/(H/2)));}
+ if(brain.errors.length>24)brain.errors.shift();
+ const avg=brain.errors.reduce((a,b)=>a+b,0)/brain.errors.length;
+ // A small, bounded learning update: the brain becomes more anticipatory as its errors fall.
+ brain.skill=clamp(.18+(1-avg)*.76, .18,.94);
+ brain.anticipation=clamp(.10+brain.skill*.78,.10,.84);
+ brain.calibration=clamp(brain.calibration+(missed?.035:.012),0,.8);
+ updateStats();
+}
+function point(who){
+ if(who==='you'){you++;missNoise();}else{ai++;missNoise();}
+ updateStats();running=false;
+ if(you>=7||ai>=7){
+  $('headline').textContent=you>ai?'You won the rally!':'The dish brain won!';
+  $('message').textContent='The brain finished at '+Math.round(brain.skill*100)+'% learning strength and improved its prediction speed. Reset brain to start a fresh learner.';
+  $('start').textContent='Play again';$('overlay').classList.remove('hidden');started=false;
+ }else{
+  $('headline').textContent=who==='you'?'Point to you':'Point to the dish brain';
+  $('message').textContent='The dish is updating its prediction from that rally. Ready for the next serve?';
+  $('start').textContent='Next rally';$('overlay').classList.remove('hidden');
+ }
+}
+function update(dt){
+ const step=dt/16.67;
+ if(keys.ArrowUp||keys.w)playerY-=7.4*step;
+ if(keys.ArrowDown||keys.s)playerY+=7.4*step;
+ playerY=clamp(playerY,paddleH/2+8,H-paddleH/2-8);
+ const target=predictY();
+ // Early on, the learner makes small imperfect guesses. With experience it
+ // anticipates the intercept, reacts faster, and gains a slightly taller paddle.
+ const noise=(1-brain.skill)*48;
+ const aim=target+(Math.random()-.5)*noise;
+ const aiSpeed=4.2+brain.skill*5.4;
+ aiY+=clamp(aim-aiY,-aiSpeed*step,aiSpeed*step);
+ const halfAI=aiPaddleHeight()/2;
+ aiY=clamp(aiY,halfAI+5,H-halfAI-5);
+ ball.x+=ball.vx*step;ball.y+=ball.vy*step;
+ if(ball.y<ballR||ball.y>H-ballR){ball.vy*=-1;ball.y=clamp(ball.y,ballR,H-ballR);}
+ // Player paddle
+ if(ball.vx<0&&ball.x-ballR<48+paddleW&&ball.x>43&&Math.abs(ball.y-playerY)<paddleH/2+ballR){
+  ball.x=48+paddleW+ballR;ball.vx=Math.abs(ball.vx)*1.035;
+  ball.vy+=(ball.y-playerY)/paddleH*4.2;calmBeat();
+ }
+ // Adaptive dish paddle
+ if(ball.vx>0&&ball.x+ballR>W-48-paddleW&&ball.x<W-40&&Math.abs(ball.y-aiY)<aiPaddleHeight()/2+ballR){
+  const error=Math.abs(ball.y-aiY);
+  ball.x=W-48-paddleW-ballR;ball.vx=-Math.abs(ball.vx)*1.035;
+  ball.vy+=(ball.y-aiY)/paddleH*4.2;calmBeat();learn(false,error);
+ }
+ if(ball.x<0){point('ai');}
+ if(ball.x>W){learn(true,Math.max(0,Math.abs(ball.y-aiY)-aiPaddleHeight()/2));point('you');}
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#0d1d2c');bg.addColorStop(1,'#07111d');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle='#274157';ctx.lineWidth=2;ctx.setLineDash([9,13]);ctx.beginPath();ctx.moveTo(W/2,18);ctx.lineTo(W/2,H-18);ctx.stroke();ctx.setLineDash([]);
+ // soft court glow
+ ctx.fillStyle='#6ce8dc';ctx.globalAlpha=.045;ctx.fillRect(0,0,4,H);ctx.fillStyle='#ff7b9d';ctx.fillRect(W-4,0,4,H);ctx.globalAlpha=1;
+ function paddle(x,y,color,height){
+  ctx.shadowColor=color;ctx.shadowBlur=18;ctx.fillStyle=color;
+  ctx.beginPath();ctx.roundRect(x,y-height/2,paddleW,height,7);ctx.fill();ctx.shadowBlur=0;
+ }
+ paddle(48,playerY,'#6ce8dc',paddleH);
+ paddle(W-48-paddleW,aiY,'#ff7b9d',aiPaddleHeight());
+ ctx.shadowColor='#eafcff';ctx.shadowBlur=22;ctx.fillStyle='#f2ffff';ctx.beginPath();ctx.arc(ball.x,ball.y,ballR,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+ ctx.font='600 14px system-ui';ctx.fillStyle='#8ba3b9';ctx.textAlign='center';ctx.fillText('YOU',54,34);ctx.fillText('DISH BRAIN',W-54,34);
+ ctx.font='12px system-ui';ctx.fillStyle='#607c94';ctx.fillText('LEARNING '+Math.round(brain.skill*100)+'%',W/2,H-20);
+}
+function loop(now){
+ if(!running)return;
+ const dt=Math.min(34,now-last||16.67);last=now;
+ update(dt);draw();raf=requestAnimationFrame(loop);
+}
+function begin(){
+ $('overlay').classList.add('hidden');running=true;started=true;last=performance.now();
+ if(ball.vx===0)resetBall(Math.random()<.5?1:-1);
+ raf=requestAnimationFrame(loop);
+}
+function startNew(){
+ you=0;ai=0;rallies=0;playerY=aiY=H/2;
+ brain={skill:.18,anticipation:.10,calibration:0,hits:0,misses:0,errors:[]};
+ resetBall(Math.random()<.5?1:-1);updateStats();draw();
+ $('headline').textContent='Give it a few rallies.';
+ $('message').textContent='You play on the left. The dish-brain predicts where the ball will arrive, reacts faster as it learns, and gradually grows its paddle. Hits make a calm beat; misses make a noisy buzz.';
+ $('start').textContent='Start learning';$('overlay').classList.remove('hidden');running=false;started=false;
+}
+$('start').addEventListener('click',()=>{if(you>=7||ai>=7)startNew();begin();});
+$('pause').addEventListener('click',()=>{
+ if(running){running=false;cancelAnimationFrame(raf);$('pause').textContent='Resume';$('headline').textContent='Paused';$('message').textContent='The dish keeps its learned adjustments. Resume when ready.';$('start').textContent='Resume';$('overlay').classList.remove('hidden');}
+ else if(started){$('overlay').classList.add('hidden');$('pause').textContent='Pause';begin();}
+});
+$('reset').addEventListener('click',startNew);
+$('sound').addEventListener('click',()=>{soundOn=!soundOn;$('sound').textContent='Sound: '+(soundOn?'on':'off');$('sound').setAttribute('aria-pressed',String(soundOn));if(soundOn)calmBeat();});
+canvas.addEventListener('pointermove',e=>{
+ const r=canvas.getBoundingClientRect();playerY=clamp((e.clientY-r.top)*H/r.height,paddleH/2+8,H-paddleH/2-8);
+});
+window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();keys[e.key]=true;if(e.key===' '&&running){running=false;cancelAnimationFrame(raf);$('pause').textContent='Resume';$('headline').textContent='Paused';$('message').textContent='The dish keeps learning. Press Resume to continue.';$('start').textContent='Resume';$('overlay').classList.remove('hidden');}});
+window.addEventListener('keyup',e=>keys[e.key]=false);
+resetBall(1);updateStats();draw();
+})();
+</script>
+</body>
+  </html>
