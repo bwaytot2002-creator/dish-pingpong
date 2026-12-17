@@ -1,5 +1,5 @@
 
-name: Build Dish Pong APK
+name:index.html
 
 on:
   workflow_dispatch:
